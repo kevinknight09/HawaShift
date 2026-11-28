@@ -1,4 +1,4 @@
-import { formatClockTime, formatPlanTime } from "./impact.mjs";
+import { formatPlanTime } from "./impact.mjs";
 
 const ACTIVITY_LABELS = Object.freeze({
   walk: "morning walk / exercise",

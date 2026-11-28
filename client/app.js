@@ -3,12 +3,12 @@ import { renderAir, renderEmptyAir } from "./air-view.js?v=4";
 import { currentProfile, markPlanStale, renderPlan, updateProfileSummary } from "./plan-view.js?v=4";
 
 const FALLBACK_INDIA_LOCATIONS = [
-  { name: "Delhi", region: "Delhi", country: "India" },
+  { name: "New Delhi", region: "Delhi", country: "India" },
   { name: "Mumbai", region: "Maharashtra", country: "India" },
   { name: "Bengaluru", region: "Karnataka", country: "India" },
-  { name: "Hyderabad", region: "Telangana", country: "India" },
-  { name: "Chennai", region: "Tamil Nadu", country: "India" },
   { name: "Kolkata", region: "West Bengal", country: "India" },
+  { name: "Chennai", region: "Tamil Nadu", country: "India" },
+  { name: "Hyderabad", region: "Telangana", country: "India" },
   { name: "Pune", region: "Maharashtra", country: "India" },
   { name: "Ahmedabad", region: "Gujarat", country: "India" },
   { name: "Jaipur", region: "Rajasthan", country: "India" },
@@ -16,9 +16,9 @@ const FALLBACK_INDIA_LOCATIONS = [
   { name: "Kanpur", region: "Uttar Pradesh", country: "India" },
   { name: "Patna", region: "Bihar", country: "India" },
   { name: "Chandigarh", region: "Chandigarh", country: "India" },
+  { name: "Gurugram", region: "Haryana", country: "India" },
+  { name: "Varanasi", region: "Uttar Pradesh", country: "India" },
   { name: "Bhopal", region: "Madhya Pradesh", country: "India" },
-  { name: "Kochi", region: "Kerala", country: "India" },
-  { name: "Guwahati", region: "Assam", country: "India" },
 ];
 
 const state = {

@@ -1,5 +1,16 @@
 # Architecture and trust boundaries
 
+## Module structure
+
+- **`api/[...route].mjs`** — Vercel serverless adapter wrapping the Hono app via `hono/vercel` (`serveClient: false`).
+- **`server/index.mjs`** — Hono HTTP entrypoint composing security headers, `/api/*` rate limiting and JSON body cap middleware, route handlers (`handleAirRoute`, `handlePlanRoute`, `handleRefineRoute`), and static asset serving.
+- **`server/air-quality.mjs`** — Curated major Indian cities list, coordinate/city validation, Open-Meteo geocoding + air-quality fetch, Nominatim reverse-geocoding fallback, and 10-minute bounded in-memory cache.
+- **`server/impact.mjs`** — Pure timezone-aware lowest 2-hour daytime window finder and India-only commute CO₂ delta calculation.
+- **`server/plan-builders.mjs`** — Deterministic action-card builders for flexible routines, fixed commitments, commute alternatives, and home source-control/ventilation steps.
+- **`server/plan.mjs`** — Request/air-data validation (`validateProfile`, `validateAir`), deterministic plan assembly (`makeLocalPlan`), follow-up prompt screening (`checkRefineQuestion`), and optional consent-gated Gemini personalization (`createPlan`, `refinePlan`).
+- **`client/app.js`** — Browser state coordinator, geolocation/manual city picker, API fetch/error handling, and DOM event wiring.
+- **`client/air-view.js`**, **`client/plan-view.js`**, **`client/formatters.js`** — Native ES module UI renderers and formatting helpers using `textContent`/`replaceChildren` with no framework or build step.
+
 ## Request flow
 
 1. On load, the browser starts with an empty live-forecast placeholder (no demo values) and optionally requests geolocation if permitted, or waits for the user to click **Use my location** / **Refresh local forecast**.

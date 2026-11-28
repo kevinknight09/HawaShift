@@ -5,7 +5,7 @@
 - Provider: [Open-Meteo Air Quality API](https://open-meteo.com/en/docs/air-quality-api), using its PM₂.₅ current value and hourly forecast.
 - The response uses CAMS forecast fields and an automatically resolved city time zone. The provider documents the product as a forecast on a regional model grid; it is not an on-street measurement.
 - The server requests Unix timestamps, then stores ISO UTC instants. The UI formats forecast hours in the selected location's time zone. This avoids interpreting a city's local timestamps in the server's or viewer's time zone.
-- Forecast values are in µg/m³. The app does not translate them into a national or local AQI. Display labels such as “elevated” are descriptive UI bands only.
+- Forecast PM₂.₅ and PM₁₀ values are in µg/m³, alongside Open-Meteo’s hourly/current `us_aqi` readout when provided. The app does not compute a national/India NAQI conversion from raw pollutants; descriptive labels such as “elevated model value” are interface bands only.
 - On startup, no demo curve is displayed; live forecast values load once location permission is granted or a city is requested.
 
 ## Flexible outdoor-time comparison

@@ -9,11 +9,15 @@
   "scripts": {
     "dev": "node --watch --env-file-if-exists=.env server/index.mjs",
     "start": "node --env-file-if-exists=.env server/index.mjs",
+    "lint": "eslint --max-warnings=0 .",
     "check": "node --check server/index.mjs && node --check server/air-quality.mjs && node --check server/impact.mjs && node --check server/plan-builders.mjs && node --check server/plan.mjs && node --check client/formatters.js && node --check client/air-view.js && node --check client/plan-view.js && node --check client/app.js && node --check \"api/[...route].mjs\"",
     "test": "node --test"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
     "hono": "^4.13.23"
+  },
+  "devDependencies": {
+    "eslint": "^10.16.0"
   }
 }

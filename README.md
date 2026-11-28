@@ -20,10 +20,12 @@ For a production start, use `npm start`. The Gemini key must stay on the server 
 ## Verify and test
 
 ```powershell
+npm run lint
 npm run check
 npm test
 ```
 
+- `npm run lint` runs ESLint across `api/`, `client/`, `server/`, and `test/` with zero warnings allowed.
 - `npm run check` runs Node syntax validation across all server, client, and Vercel handler files.
 - `npm test` runs the `node --test` suite (`21` unit, API, and Vercel serverless handler tests).
 
@@ -48,23 +50,29 @@ npm test
 
 ```text
 api/
-  [...route].mjs   Vercel serverless entrypoint wrapping Hono via hono/vercel
+  [...route].mjs       Vercel serverless entrypoint wrapping Hono via hono/vercel
 client/
-  index.html       Accessible page structure
-  styles.css       Responsive visual system
-  app.js           Browser state and API interactions
+  index.html           Accessible single-page dashboard markup
+  styles.css           Responsive visual system and forecast chart styling
+  app.js               Browser state, geolocation, manual city picker, and API calls
+  air-view.js          Air-quality summary, 24h chart, timeline, and best-window UI
+  plan-view.js         Household setup readout, action cards, and impact comparison UI
+  formatters.js        Timezone formatting, PM2.5/US AQI bands, and DOM/status helpers
 server/
-  index.mjs        Hono HTTP server, security headers, body limits, rate limits
-  air-quality.mjs  Major India presets, geocoding, Open-Meteo forecast, cache
-  impact.mjs       Time-window and transport impact calculations
-  plan.mjs         Local planning rules and optional Gemini calls
+  index.mjs            Hono HTTP app, security headers, body limits, rate limits, routes
+  air-quality.mjs      Major India presets, geocoding, Open-Meteo forecast, cache
+  impact.mjs           Time-window and India commute CO₂ impact calculations
+  plan-builders.mjs    Deterministic action card builders (routine, fixed, commute, home)
+  plan.mjs             Input/output validation, local planner, optional Gemini integration
 test/
-  *.test.mjs       Automated unit, Hono app, and Vercel handler tests
+  *.test.mjs           Automated unit, Hono HTTP, and Vercel handler tests
 docs/
-  ARCHITECTURE.md  Request flow, privacy, and security boundaries
-  METHODOLOGY.md   Data, time-zone handling, and estimate assumptions
-  JUDGING.md       Challenge criteria map and reviewer walkthrough
-vercel.json        Vercel static output and security headers config
+  ARCHITECTURE.md      Request flow, module boundaries, privacy, and security controls
+  METHODOLOGY.md       Data sources, timezone handling, and estimate assumptions
+  PROMPT_DESIGN.md     Gemini boundaries, schema validation, and refinement guardrails
+  JUDGING.md           Challenge criteria map and reviewer walkthrough
+eslint.config.mjs      Flat ESLint rules for server, client, API, and test files
+vercel.json            Vercel static output, security headers, and build check config
 ```
 
 More detail: [architecture](docs/ARCHITECTURE.md) · [methodology and sources](docs/METHODOLOGY.md) · [prompt design](docs/PROMPT_DESIGN.md) · [judging walkthrough](docs/JUDGING.md).
