@@ -35,11 +35,23 @@ function dateOrdinal(dateKey) {
   return Date.parse(dateKey + "T00:00:00Z");
 }
 
+/**
+ * Format an ISO timestamp into a local clock string (e.g., "2:00 pm").
+ * @param {string} value
+ * @param {string} [timezone]
+ * @returns {string}
+ */
 export function formatClockTime(value, timezone) {
   const date = new Date(value);
   return new Intl.DateTimeFormat("en-IN", { timeZone: timezone || "UTC", hour: "numeric", minute: "2-digit" }).format(date);
 }
 
+/**
+ * Format an ISO timestamp relative to today/tomorrow in the city's local timezone.
+ * @param {string} value
+ * @param {string} [timezone]
+ * @returns {string}
+ */
 export function formatPlanTime(value, timezone) {
   const date = new Date(value);
   const time = formatClockTime(value, timezone);
@@ -120,6 +132,12 @@ function privateVehicleMode(mode) {
   return null;
 }
 
+/**
+ * Compute deterministic outdoor window, 24h range, and India commute CO2 impact.
+ * @param {object} air
+ * @param {object} profile
+ * @returns {object}
+ */
 export function calculateImpact(air, profile) {
   const walkStart = Number(profile.walkTime);
   const timezone = air?.city?.timezone || "UTC";

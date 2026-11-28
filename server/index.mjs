@@ -13,6 +13,7 @@ const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const CLIENT_DIR = resolve(ROOT, "client");
 const DEFAULT_PORT = Number(process.env.PORT || 4173);
 const MAX_BODY = 18 * 1024;
+const NO_CACHE_EXTENSIONS = new Set(["", ".html", ".css", ".js"]);
 
 function validatePlanContext(input) {
   const plan = input?.plan;
@@ -81,11 +82,8 @@ async function readJsonBody(c) {
   }
 }
 
-export function createApp({ serveClient = true } = {}) {
-  const app = new Hono();
-  const apiRateLimit = createRateLimiter();
-
-  app.use("*", secureHeaders({
+function createSecurityMiddleware() {
+  return secureHeaders({
     strictTransportSecurity: false,
     xFrameOptions: "DENY",
     xContentTypeOptions: "nosniff",
@@ -107,43 +105,122 @@ export function createApp({ serveClient = true } = {}) {
       scriptSrc: ["'self'"],
       connectSrc: ["'self'"],
     },
-  }));
-
-  app.use("/api/*", async (c, next) => {
-    await next();
-    c.header("cache-control", "no-store");
   });
+}
 
-  app.get("/api/health", (c) => {
+async function handleAirRoute(c) {
+  try {
+    const lat = c.req.query("lat");
+    const lon = c.req.query("lon");
+    const air = lat !== undefined && lon !== undefined
+      ? await fetchAirForCoords(lat, lon)
+      : await fetchAirForCity(c.req.query("city"));
+    return c.json(air);
+  } catch (error) {
     return c.json({
-      status: "ok",
-      geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
-      model: (process.env.GEMINI_MODEL || "").trim() || "gemini-3.1-flash-lite",
-    });
-  });
+      error: {
+        code: "AIR_DATA_UNAVAILABLE",
+        message: error instanceof Error ? error.message : "Air data is unavailable right now.",
+      },
+    }, 502);
+  }
+}
 
-  app.get("/api/locations", (c) => {
-    return c.json({ locations: listMajorIndiaLocations() });
-  });
+async function handlePlanRoute(c) {
+  try {
+    const input = await readJsonBody(c);
+    const profile = validateProfile(input.profile);
+    const air = validateAir(input.air);
+    const result = await createPlan(air, profile, input.useGemini === true);
+    return c.json(result);
+  } catch (error) {
+    return c.json({
+      error: {
+        code: "INVALID_REQUEST",
+        message: error instanceof Error ? error.message : "That request could not be processed.",
+      },
+    }, 400);
+  }
+}
 
-  app.get("/api/air", apiRateLimit, async (c) => {
-    try {
-      const lat = c.req.query("lat");
-      const lon = c.req.query("lon");
-      const air = lat !== undefined && lon !== undefined
-        ? await fetchAirForCoords(lat, lon)
-        : await fetchAirForCity(c.req.query("city"));
-      return c.json(air);
-    } catch (error) {
+async function handleRefineRoute(c) {
+  try {
+    const input = await readJsonBody(c);
+    const profile = validateProfile(input.profile);
+    const air = validateAir(input.air);
+    const plan = validatePlanContext(input);
+    const question = typeof input.question === "string" ? input.question.slice(0, 280) : "";
+
+    if (input.useGemini !== true) {
       return c.json({
-        error: {
-          code: "AIR_DATA_UNAVAILABLE",
-          message: error instanceof Error ? error.message : "Air data is unavailable right now.",
-        },
-      }, 502);
+        mode: "local",
+        answer: "Select the Gemini option in your household setup to send this question and plan context for a tailored response. Your profile stays in this browser session.",
+      });
     }
+    if (question.trim().length < 3) {
+      throw new Error("Add a little more detail about what cannot change.");
+    }
+
+    const guardrail = checkRefineQuestion(question);
+    if (!guardrail.allowed) {
+      return c.json({ mode: "local", answer: guardrail.reason });
+    }
+
+    let answer;
+    try {
+      answer = await refinePlan(question, air, profile, plan);
+    } catch (error) {
+      console.warn("Gemini refine fallback:", error instanceof Error ? error.message : "unknown error");
+      return c.json({
+        mode: "local",
+        answer: "Gemini is temporarily unavailable. Your local plan is still ready; try the question again later.",
+      });
+    }
+
+    if (!answer) {
+      const message = process.env.GEMINI_API_KEY
+        ? "Gemini could not return a usable answer. Your local plan is still available; try a simpler question."
+        : "Gemini is not configured on this server yet. The plan above is still available from the local guide; add a Gemini key on the server to ask it follow-up questions.";
+      return c.json({ mode: "local", answer: message });
+    }
+    return c.json({ mode: "gemini", answer });
+  } catch (error) {
+    return c.json({
+      error: {
+        code: "INVALID_REQUEST",
+        message: error instanceof Error ? error.message : "That request could not be processed.",
+      },
+    }, 400);
+  }
+}
+
+function registerStaticRoutes(app) {
+  app.use("*", async (c, next) => {
+    if (c.req.method !== "GET" && c.req.method !== "HEAD") {
+      return c.json({ error: { code: "METHOD_NOT_ALLOWED", message: "Use GET for pages." } }, 405);
+    }
+    await next();
+    const ext = extname(c.req.path).toLowerCase();
+    c.header("cache-control", NO_CACHE_EXTENSIONS.has(ext) ? "no-cache" : "public, max-age=300");
   });
 
+  app.use("*", serveStatic({ root: CLIENT_DIR }));
+
+  // SPA fallback for extensionless GET routes.
+  app.get("*", async (c, next) => {
+    if (extname(c.req.path) !== "") return next();
+    return serveStatic({ path: join(CLIENT_DIR, "index.html") })(c, next);
+  });
+}
+
+/**
+ * Create the configured Hono application.
+ * @param {{ serveClient?: boolean }} [options]
+ * @returns {Hono}
+ */
+export function createApp({ serveClient = true } = {}) {
+  const app = new Hono();
+  const apiRateLimit = createRateLimiter();
   const jsonBodyGuard = bodyLimit({
     maxSize: MAX_BODY,
     onError: (c) => c.json(
@@ -152,100 +229,26 @@ export function createApp({ serveClient = true } = {}) {
     ),
   });
 
-  app.post("/api/plan", apiRateLimit, jsonBodyGuard, async (c) => {
-    try {
-      const input = await readJsonBody(c);
-      const profile = validateProfile(input.profile);
-      const air = validateAir(input.air);
-      const result = await createPlan(air, profile, input.useGemini === true);
-      return c.json(result);
-    } catch (error) {
-      return c.json({
-        error: {
-          code: "INVALID_REQUEST",
-          message: error instanceof Error ? error.message : "That request could not be processed.",
-        },
-      }, 400);
-    }
+  app.use("*", createSecurityMiddleware());
+  app.use("/api/*", async (c, next) => {
+    await next();
+    c.header("cache-control", "no-store");
   });
 
-  app.post("/api/refine", apiRateLimit, jsonBodyGuard, async (c) => {
-    try {
-      const input = await readJsonBody(c);
-      const profile = validateProfile(input.profile);
-      const air = validateAir(input.air);
-      const plan = validatePlanContext(input);
-      const question = typeof input.question === "string" ? input.question.slice(0, 280) : "";
+  app.get("/api/health", (c) => c.json({
+    status: "ok",
+    geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
+    model: (process.env.GEMINI_MODEL || "").trim() || "gemini-3.1-flash-lite",
+  }));
+  app.get("/api/locations", (c) => c.json({ locations: listMajorIndiaLocations() }));
+  app.get("/api/air", apiRateLimit, handleAirRoute);
+  app.post("/api/plan", apiRateLimit, jsonBodyGuard, handlePlanRoute);
+  app.post("/api/refine", apiRateLimit, jsonBodyGuard, handleRefineRoute);
+  app.all("/api/*", (c) => c.json({ error: { code: "NOT_FOUND", message: "That API route was not found." } }, 404));
 
-      if (input.useGemini !== true) {
-        return c.json({
-          mode: "local",
-          answer: "Select the Gemini option in your household setup to send this question and plan context for a tailored response. Your profile stays in this browser session.",
-        });
-      }
-      if (question.trim().length < 3) {
-        throw new Error("Add a little more detail about what cannot change.");
-      }
+  if (serveClient) registerStaticRoutes(app);
 
-      const guardrail = checkRefineQuestion(question);
-      if (!guardrail.allowed) {
-        return c.json({ mode: "local", answer: guardrail.reason });
-      }
-
-      let answer;
-      try {
-        answer = await refinePlan(question, air, profile, plan);
-      } catch {
-        return c.json({
-          mode: "local",
-          answer: "Gemini is temporarily unavailable. Your local plan is still ready; try the question again later.",
-        });
-      }
-
-      if (!answer) {
-        const message = process.env.GEMINI_API_KEY
-          ? "Gemini could not return a usable answer. Your local plan is still available; try a simpler question."
-          : "Gemini is not configured on this server yet. The plan above is still available from the local guide; add a Gemini key on the server to ask it follow-up questions.";
-        return c.json({ mode: "local", answer: message });
-      }
-      return c.json({ mode: "gemini", answer });
-    } catch (error) {
-      return c.json({
-        error: {
-          code: "INVALID_REQUEST",
-          message: error instanceof Error ? error.message : "That request could not be processed.",
-        },
-      }, 400);
-    }
-  });
-
-  app.all("/api/*", (c) => {
-    return c.json({ error: { code: "NOT_FOUND", message: "That API route was not found." } }, 404);
-  });
-
-  if (serveClient) {
-    app.use("*", async (c, next) => {
-      if (c.req.method !== "GET" && c.req.method !== "HEAD") {
-        return c.json({ error: { code: "METHOD_NOT_ALLOWED", message: "Use GET for pages." } }, 405);
-      }
-      await next();
-      const ext = extname(c.req.path).toLowerCase();
-      c.header("cache-control", !ext || ext === ".html" || ext === ".css" || ext === ".js" ? "no-cache" : "public, max-age=300");
-    });
-
-    app.use("*", serveStatic({ root: CLIENT_DIR }));
-
-    // SPA fallback for extensionless GET routes.
-    app.get("*", async (c, next) => {
-      if (extname(c.req.path) !== "") return next();
-      return serveStatic({ path: join(CLIENT_DIR, "index.html") })(c, next);
-    });
-  }
-
-  app.notFound((c) => {
-    return c.json({ error: { code: "NOT_FOUND", message: "That page was not found." } }, 404);
-  });
-
+  app.notFound((c) => c.json({ error: { code: "NOT_FOUND", message: "That page was not found." } }, 404));
   return app;
 }
 
@@ -269,9 +272,7 @@ if (isEntrypoint) {
     throw error;
   });
 
-  function shutdown() {
-    server.close(() => process.exit(0));
-  }
+  const shutdown = () => server.close(() => process.exit(0));
   process.on("SIGINT", shutdown);
   process.on("SIGTERM", shutdown);
 }

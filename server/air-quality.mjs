@@ -23,10 +23,12 @@ export const MAJOR_INDIA_LOCATIONS = Object.freeze([
   Object.freeze({ name: "Bhopal", region: "Madhya Pradesh", country: "India", latitude: 23.2599, longitude: 77.4126, timezone: "Asia/Kolkata" }),
 ]);
 
+/** Returns the curated list of major Indian cities for quick selection. */
 export function listMajorIndiaLocations() {
   return MAJOR_INDIA_LOCATIONS.map(({ name, region, country }) => ({ name, region, country }));
 }
 
+/** Clears the in-memory air-quality response cache (used in tests). */
 export function clearAirCache() {
   airCache.clear();
 }
@@ -164,11 +166,17 @@ async function reverseGeocode(latitude, longitude) {
       country: String(address.country || "").trim().slice(0, 80),
       timezone: "auto",
     };
-  } catch {
+  } catch (error) {
+    console.warn("Reverse geocoding fallback:", error instanceof Error ? error.message : "unknown error");
     return { name: "Your area", admin1: "", country: "", timezone: "auto" };
   }
 }
 
+/**
+ * Fetch and cache the 2-day PM2.5, PM10, and US AQI forecast for a city name.
+ * @param {string} cityInput
+ * @returns {Promise<object>}
+ */
 export async function fetchAirForCity(cityInput) {
   const name = cleanCity(cityInput);
   const normalized = name.toLocaleLowerCase("en");
@@ -197,6 +205,12 @@ export async function fetchAirForCity(cityInput) {
   return forecast;
 }
 
+/**
+ * Fetch and cache the 2-day forecast for user coordinates (rounded to 2 decimal places).
+ * @param {number | string} latInput
+ * @param {number | string} lonInput
+ * @returns {Promise<object>}
+ */
 export async function fetchAirForCoords(latInput, lonInput) {
   const latitude = cleanCoord(latInput, -90, 90, "latitude");
   const longitude = cleanCoord(lonInput, -180, 180, "longitude");
